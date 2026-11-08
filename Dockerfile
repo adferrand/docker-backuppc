@@ -6,11 +6,11 @@ LABEL org.opencontainers.image.description="BackupPC on Alpine Linux with rsync-
 
 ARG BACKUPPC_VERSION="4.4.1rc1"
 ARG BACKUPPC_XS_VERSION="0.63rc4"
-ARG RSYNC_BPC_COMMIT="3.1.3.2"
+ARG RSYNC_BPC_VERSION="3.1.3.2"
 
 ENV BACKUPPC_VERSION="${BACKUPPC_VERSION}"
 ENV BACKUPPC_XS_VERSION="${BACKUPPC_XS_VERSION}"
-ENV RSYNC_BPC_COMMIT="${RSYNC_BPC_COMMIT}"
+ENV RSYNC_BPC_VERSION="${RSYNC_BPC_VERSION}"
 
 # Install backuppc runtime dependencies
 # hadolint ignore=DL3018,DL3003
@@ -37,7 +37,7 @@ RUN apk --no-cache --update add \
 # Compile and install Rsync (BPC version)
 # Disable optional features added on master after 3.1.3.0 (md2man, openssl crypto,
 # xxhash, zstd, lz4) — BackupPC does not use them and they pull extra build deps.
- && git clone https://github.com/backuppc/rsync-bpc.git /tmp/rsync-bpc --branch "${RSYNC_BPC_COMMIT}" \
+ && git clone https://github.com/backuppc/rsync-bpc.git /tmp/rsync-bpc --branch "${RSYNC_BPC_VERSION}" \
  && cd /tmp/rsync-bpc \
  && ./configure --disable-md2man --disable-openssl --disable-xxhash --disable-zstd --disable-lz4 \
  && make reconfigure && make -j"$(nproc)" && make install \
