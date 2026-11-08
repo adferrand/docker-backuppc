@@ -17,7 +17,7 @@ ENV RSYNC_BPC_COMMIT="${RSYNC_BPC_COMMIT}"
 RUN apk --no-cache --update add \
         rsync tar bash shadow ca-certificates \
         supervisor \
-        perl perl-archive-zip perl-xml-rss perl-cgi perl-file-listing perl-json-xs \
+        perl perl-archive-zip perl-xml-rss perl-cgi perl-file-listing perl-json-xs perl-time-parsedate \
         expat samba-client iputils openssh openssl rrdtool ttf-dejavu \
         msmtp lighttpd lighttpd-mod_auth apache2-utils tzdata libstdc++ libgomp \
         zlib gzip pigz \
