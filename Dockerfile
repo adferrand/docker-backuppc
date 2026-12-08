@@ -1,4 +1,4 @@
-FROM docker.io/alpine:3.24.4
+FROM docker.io/alpine:3.25.0
 
 LABEL maintainer="Adrien Ferrand <ferrand.ad@gmail.com>"
 LABEL org.opencontainers.image.source="https://github.com/adferrand/docker-backuppc"
