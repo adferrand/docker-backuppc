@@ -31,7 +31,7 @@
 
 ## Container features
 
-This container gives you a BackupPC instance that is ready to use and easy to maintain.
+This container gives you a BackupPC instance that is ready to use.
 
 * It runs a full BackupPC 4.x or 3.x. It supports all the backup protocols of BackupPC.
 * An embedded lighttpd server exposes the BackupPC Admin Web UI (the "web UI") on port 8080. The web UI uses HTTP, or HTTPS with a self-signed certificate.
@@ -206,7 +206,7 @@ docker run \
 
 ### Advanced configuration
 
-You can need more than one user.
+You may need more than one user.
 For example, you can have several *normal* users who operate on backups, and one *admin* user who configures BackupPC.
 In this case, you must configure the authentication and the admin rights manually:
 * With the `file` method, use the Apache `htpasswd` utility to edit `/etc/backuppc/htpasswd`.
@@ -299,7 +299,7 @@ Before you create the BackupPC container, set these environment variables:
 
 We recommend that you set `SMTP_MAIL_DOMAIN`.
 By default, BackupPC sends emails from `backuppc`, with no domain part.
-Most SMTP servers refuse these emails.
+Most SMTP servers are likely to refuse these emails.
 With `SMTP_MAIL_DOMAIN`, MSMTP adds your domain to the sender address when BackupPC does not supply one.
 
 ```bash
