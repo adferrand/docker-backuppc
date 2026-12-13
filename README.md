@@ -3,79 +3,92 @@
 [![GitHub Release](https://img.shields.io/github/v/release/adferrand/docker-backuppc)](https://github.com/adferrand/docker-backuppc/releases)
 [![GitHub Actions Workflow Status](https://img.shields.io/github/actions/workflow/status/adferrand/docker-backuppc/main.yml)](https://github.com/adferrand/docker-backuppc/actions/workflows/main.yml?query=branch%3Amain)
 
-* [Container functionalities](#container-functionalities)
+* [Container features](#container-features)
 * [About BackupPC](#about-backuppc)
 * [Basic usage](#basic-usage)
 * [Data persistency](#data-persistency)
 	* [POSIX rights](#posix-rights)
-* [UI authentication/authorization](#ui-authenticationauthorization)
-    * [File authentication](#file-authentication)
-	* [Active Directory/LDAP](#active-directory--ldap)
-    * [Advanced configuration](#advanced-configuration)
-* [UI SSL encryption](#ui-ssl-encryption)
+	* [SSH keys](#ssh-keys)
+* [Web UI authentication](#web-ui-authentication)
+	* [File authentication](#file-authentication)
+	* [Active Directory / LDAP](#active-directory--ldap)
+	* [Advanced configuration](#advanced-configuration)
+* [Web UI SSL encryption](#web-ui-ssl-encryption)
 	* [Self-signed certificate](#self-signed-certificate)
+	* [Your own certificate](#your-own-certificate)
 	* [Advanced SSL use](#advanced-ssl-use)
-* [SMTP configuration for notification delivery](#smtp-configuration-for-notification-delivery)
-	* [Relay notifications to a local SMTP](#relay-notifications-to-a-local-smtp)
+* [SMTP configuration for notifications](#smtp-configuration-for-notifications)
+	* [Relay notifications to a local SMTP server](#relay-notifications-to-a-local-smtp-server)
 	* [Advanced SMTP configuration](#advanced-smtp-configuration)
 * [Upgrading](#upgrading)
-	* [Dockerising an existing BackupPC v3.x](#dockerising-an-existing-backuppc-v3x)
+	* [Move an existing BackupPC v3.x into the container](#move-an-existing-backuppc-v3x-into-the-container)
 * [Miscellaneous](#miscellaneous)
-    * [Hostname](#hostname)
-    * [Timezone](#timezone)
-    * [Shell access](#shell-access)
-    * [Legacy version](#legacy-version)
+	* [Hostname](#hostname)
+	* [Metrics](#metrics)
+	* [Timezone](#timezone)
+	* [Shell access](#shell-access)
+	* [Legacy version](#legacy-version)
 
-## Container functionalities
+## Container features
 
-This docker is designed to provide a ready-to-go and maintainable BackupPC instance for your backups.
+This container gives you a BackupPC instance that is ready to use and easy to maintain.
 
-* Provides a full-featured and functional BackupPC version 4.x/3.x. In particular, all backup protocols handled by BackupPC are supported.
-* BackupPC Admin Web UI is exposed on 8080 port by an embedded lighttpd server. Available protocols are HTTP or HTTPS through a self-signed SSL certificate.
-* Existing BackupPC configuration & pool are self-upgraded at first run of a newly created container instance. It allows for instance dockerisation of a pre-existing BackupPC v3.x instance.
-* Container image is constructed on top of an Alpine distribution to reduce the footprint.
+* It runs a full BackupPC 4.x or 3.x. It supports all the backup protocols of BackupPC.
+* An embedded lighttpd server exposes the BackupPC Admin Web UI (the "web UI") on port 8080. The web UI uses HTTP, or HTTPS with a self-signed certificate.
+* At the first start of a new container, the container upgrades the existing BackupPC configuration and pool. You can use this to move a BackupPC v3.x installation into the container.
+* The image uses Alpine Linux as its base, to keep it small.
 
 ## About BackupPC
 
 ![BackupPC Logo](https://backuppc.github.io/backuppc/images/logos/logo320.png)
-BackupPC is a free self-hosted backup software able to backup remote hosts through various ways like rsync, smb or tar. It supports full and incremental backups, and reconstruct automatically a usable verbatim from any backup version. Started with version 4, BackupPC uses a new way to store backups by a reverse delta approach and no hardlinks.
 
-See [BackupPC documentation](https://backuppc.github.io/backuppc/BackupPC.html) for further details and how to use it.
+BackupPC is free, self-hosted backup software.
+It backs up remote hosts with protocols such as rsync, SMB, and tar.
+It supports full and incremental backups.
+It can restore a complete copy of the files from any backup.
+From version 4, BackupPC stores backups as reverse deltas and does not use hard links.
+
+For more information and usage, see the [BackupPC documentation](https://backuppc.github.io/backuppc/BackupPC.html).
 
 ## Basic usage
 
-For testing purpose, you can create a new BackupPC instance with following command.
-**Please note that the basic usage is not suitable for production use.**
+To test BackupPC, create a new container with this command.
+**Do not use this basic usage in production.**
 
 ```bash
 docker run \
     --name backuppc \
     --publish 80:8080 \
-    docker.io/adferrand/docker-backuppc
+    docker.io/adferrand/backuppc
 ```
 
-Latest BackupPC 4.x docker image will be downloaded if needed, and started. 
-After starting, browse http://YOUR_SERVER_IP:8080 to access the BackupPC Admin Web UI. 
+Docker downloads the latest BackupPC 4.x image if necessary, then starts the container.
+When the container runs, open `http://YOUR_SERVER_IP/` in a browser to get access to the web UI.
 
 The default credentials are:
 - **username:** backuppc
 - **password:** password
 
-Then you can test your BackupPC instance.
+You can now test your BackupPC instance.
 
-BackupPC configuration and pool are persisted as anonymous data containers (see [Data persistency](#data-persistency)) with a weak control over it. Moreover BackupPC Admin Web UI is accessed from the unsecured HTTP protocol, exposing your user/password and data you could retrieve from the UI (see [UI SSL encryption](#ui-ssl-encryption)).
+This basic usage has two problems:
+* Docker keeps the BackupPC configuration and pool in anonymous volumes. You have little control over these volumes. See [Data persistency](#data-persistency).
+* The web UI uses HTTP, which is not secure. An attacker can read your username, your password, and the data that you get from the web UI. See [Web UI SSL encryption](#web-ui-ssl-encryption).
 
 ## Data persistency
 
-As we are talking about backups, you certainly want to control the data persistency of your docker instance.
+You must keep your backups safe when you remove or replace the container.
+The container declares three volumes:
 
-It declares three volumes :
+| Volume | Contents |
+| --- | --- |
+| `/etc/backuppc` | The BackupPC configuration, in particular `config.pl` and the hosts configuration. |
+| `/home/backuppc` | The home directory of the `backuppc` user, which runs BackupPC. It contains the `.ssh` directory with the SSH keys (see [SSH keys](#ssh-keys)). |
+| `/data/backuppc` | The BackupPC pool (your backups) and the logs. |
 
-* `/etc/backuppc`: stores the BackupPC configuration, in particular config.pl and hosts configuration.
-* `/home/backuppc`: home of the backuppc user, running your BackucPC instance, and contains in particular a .ssh directory with the SSH keys used to make backups through SSH protocol (see [SSH Keys](#ssh-keys)).
-* `/data/backuppc`: contains the BackupPC pool, so your backups themselves, and the logs.
-
-It is advised to mount these volumes on the host in order to persist your backups. Assuming a host directory `/var/docker-data/backuppc{etc,home,data}`, mounted on a big filesystem, you can do for instance :
+Mount these volumes on host directories to keep your backups.
+Put the host directories on a large filesystem.
+For example, with the host directories `/var/docker-data/backuppc/{etc,home,data}`:
 
 ```bash
 docker run \
@@ -84,21 +97,27 @@ docker run \
     --volume /var/docker-data/backuppc/etc:/etc/backuppc \
     --volume /var/docker-data/backuppc/home:/home/backuppc \
     --volume /var/docker-data/backuppc/data:/data/backuppc \
-    docker.io/adferrand/docker-backuppc
+    docker.io/adferrand/backuppc
 ```
 
-All your backuppc configuration, backup and keys will survive the container destroy/re-creation.
+Your BackupPC configuration, backups, and keys stay on the host when you remove and create the container again.
 
 ### POSIX rights
 
-The mounted host directory used for data persistency needs to be accessible by the host user corresponding to the backuppc user created in container instance. By default, this backuppc user is of `UUID 1000` and `GUID 1000`, which should correspond to the first non-root user create on your host.
+The container creates a `backuppc` user.
+This user must have access to the mounted host directories.
 
-If you want to use an host user of different UUID/GUID, you can specify the container instance to use these customized values during creation with environment variables: respectively `BACKUPPC_UUID (default: 1000)` and `BACKUPPC_GUID (default: 1000)`.
+By default, the `backuppc` user has UID 1000 and GID 1000.
+On most hosts, these IDs belong to the first non-root user.
+
+To use a host user with a different UID and GID, set these environment variables when you create the container:
+* `BACKUPPC_UUID` (default: `1000`): the UID of the `backuppc` user.
+* `BACKUPPC_GUID` (default: `1000`): the GID of the `backuppc` group.
 
 For example:
 
 ```bash
-# With user myUser (UUID 1200) and group myGroup (GUID 1300)
+# With user myUser (UID 1200) and group myGroup (GID 1300)
 chown -R myUser:myGroup /var/docker-data/backuppc
 docker run \
     --name backuppc \
@@ -108,50 +127,72 @@ docker run \
     --volume /var/docker-data/backuppc/data:/data/backuppc \
     --env 'BACKUPPC_UUID=1200' \
     --env 'BACKUPPC_GUID=1300' \
-    docker.io/adferrand/docker-backuppc  
+    docker.io/adferrand/backuppc
 ```
 
-## UI authentication/authorization
+### SSH keys
 
-BackupPC can use different methods to authenticate and authorize users to access the BackupPC Admin Web UI. The method
-used is controlled by the value of the `AUTH_METHOD (default file)` environment variable.
+BackupPC uses SSH keys to back up hosts over SSH (for example, with rsync).
+At the first start, the container creates the key pair `/home/backuppc/.ssh/id_rsa` and `/home/backuppc/.ssh/id_rsa.pub`.
+If the private key already exists, the container keeps it.
 
-At this time there are two methods:
-* Credentials are defined in a httpasswd-like file. This is the default one.
-* Credentials are stored in a LDAP database or an Active Directory instance, and `docker-backuppc` connects to it to
-  validate the accesses.
+To back up a host over SSH, add the contents of `id_rsa.pub` to the `authorized_keys` file on that host.
 
-In all cases the authentication process is done through the HTTP Basic Auth. If BackupPC is served through the unsecured HTTP protocol, credentials are exposed in plain text. See [UI SSL encryption](#ui-ssl-encryption) to secure the authentication data.
+## Web UI authentication
+
+The `AUTH_METHOD` environment variable (default: `file`) selects how the web UI authenticates users.
+There are two methods:
+* `file`: the credentials are in an htpasswd file. This is the default method.
+* `ldap`: the credentials are in an LDAP directory or an Active Directory. The container connects to it to validate each login.
+
+Both methods use HTTP Basic Authentication.
+With HTTP, the browser sends the credentials as plain text.
+To protect the credentials, see [Web UI SSL encryption](#web-ui-ssl-encryption).
 
 ### File authentication
 
-This method is enabled with `AUTH_METHOD=file`.
+Set `AUTH_METHOD=file` to use this method.
 
-Out of the box with this authentication method enabled, a single user with admin rights is created during the first start of
-the container. Its username is *backuppc* and its password is *password*. The credentials are stored in the file `/etc/backuppc/htpasswd` to allow the embedded lighttpd server to handle Basic Authentication, and the Backuppc config variable `$Conf{CgiAdminUsers}` is setted to this username to instruct BackupPC to give it admin rights. 
+At the first start, the container creates one user with admin rights:
+* The username is `backuppc`.
+* The password is `password`.
 
-You can modify the admin user credentials by setting the environment variables `BACKUPPC_WEB_USER (default backuppc)` and `BACKUPPC_WEB_PASSWD (default password)` when creating the container.
+The container writes these credentials to `/etc/backuppc/htpasswd`.
+The lighttpd server uses this file for Basic Authentication.
+The container also sets the BackupPC variable `$Conf{CgiAdminUsers}` to this username, which gives the user admin rights.
 
-The admin user credentials can be modified on an existing container by modifying the relevant environment variables, then re-creating the container. However please note that if you modify the username, you will need to manually remove the old username from the file `/etc/backuppc/htpasswd` in the container after its re-creation.
+To change the admin credentials, set these environment variables when you create the container:
+* `BACKUPPC_WEB_USER` (default: `backuppc`)
+* `BACKUPPC_WEB_PASSWD` (default: `password`)
+
+To change the admin credentials of an existing container:
+1. Set both `BACKUPPC_WEB_USER` and `BACKUPPC_WEB_PASSWD` to the new values.
+2. Create the container again.
+
+If `/etc/backuppc/htpasswd` already exists, the container adds or updates the user only when you set both variables.
+If you change the username, the old username stays in `/etc/backuppc/htpasswd`.
+Remove the old username from this file manually.
 
 ### Active Directory / LDAP
 
-This method is enabled with `AUTH_METHOD=ldap`.
+Set `AUTH_METHOD=ldap` to use this method.
 
-You can also authorize against an Active Directory / LDAP. The following Parameter are required to use this authorize method:
+This method requires these environment variables:
 
-| ENV Parameter | Description | Example |
+| Environment variable | Description | Example |
 | --- | --- | --- |
-| `LDAP_HOSTNAME` | LDAP Hostname / IP with Port | ad.example.com:389 |
-| `LDAP_BASE_DN` | LDAP Base DN | DC=example,DC=com | 
-| `LDAP_FILTER` | LDAP Filter | (\&(objectClass=user)(sAMAccountName=$))' |
-| `LDAP_BIND_DN` | LDAP Bind DN | cn=backuppc,cn=users,DC==example,DC=com |
-| `LDAP_BIND_PW` | LDAP Password | SuperSecretPassword |
-| `LDAP_BACKUPPC_ADMIN` | LDAP user with with backuppc admin rights | backuppcadmin |
+| `LDAP_HOSTNAME` | The LDAP hostname or IP address, with the port | `ad.example.com:389` |
+| `LDAP_BASE_DN` | The LDAP base DN | `DC=example,DC=com` |
+| `LDAP_FILTER` | The LDAP filter | `(&(objectClass=user)(sAMAccountName=$))` |
+| `LDAP_BIND_DN` | The LDAP bind DN | `cn=backuppc,cn=users,DC=example,DC=com` |
+| `LDAP_BIND_PW` | The password of the bind DN | `SuperSecretPassword` |
+| `LDAP_BACKUPPC_ADMIN` | The LDAP user that gets BackupPC admin rights | `backuppcadmin` |
 
 #### STARTTLS with LDAP
 
-You can also use STARTTLS for the LDAP connection. In order to do so, set the optional parameter `LDAP_STARTTLS=1` and mount the CA file, which is used by the server, as a volume into the container.
+To use STARTTLS for the LDAP connection:
+1. Set the optional variable `LDAP_STARTTLS=1`.
+2. Mount the CA file of the LDAP server on `/etc/ldap/ca.pem` in the container.
 
 ```bash
 docker run \
@@ -160,18 +201,25 @@ docker run \
     --volume /path/to/cafile/ca.pem:/etc/ldap/ca.pem:ro \
     --env 'LDAP_STARTTLS=1' \
     --env […other LDAP parameter…] \
-    adferrand/backuppc 
+    docker.io/adferrand/backuppc
 ```
 
 ### Advanced configuration
 
-One may need more advanced authentication/authorization on Backuppc Web UI, for instance several *normal* users allowing operations on backups, and an *admin* user to parameterize BackupPC.
+You can need more than one user.
+For example, you can have several *normal* users who operate on backups, and one *admin* user who configures BackupPC.
+In this case, you must configure the authentication and the admin rights manually:
+* With the `file` method, use the Apache `htpasswd` utility to edit `/etc/backuppc/htpasswd`.
+* To stop the creation of the default admin user, do not set `BACKUPPC_WEB_USER` and `BACKUPPC_WEB_PASSWD`. Then set the admin rights in `config.pl`.
+* BackupPC gives *normal* rights to all authenticated users by default.
+* To give admin rights to a user, add the username to `$Conf{CgiAdminUsers}` in `/etc/backuppc/config.pl`. With the `ldap` method, you can use `LDAP_BACKUPPC_ADMIN` instead.
 
-In theses cases, authentication and admin granting must be configured manually.
-* If `file` authentication method is used, you should use Apache `htpasswd` utility to fill content of the file `/etc/backuppc/htpasswd`. You can also disable the default admin user creation by unsetting environment variables `BACKUPPC_WEB_USER` and `BACKUPPC_WEB_PASSWD`, and reconfigure admin rights in `config.pl`.
-* All authenticated users are considered as *normal* users if not telling otherwise. Add a username in the `$Conf{CgiAdminUsers}` variable of `/etc/backuppc/config.pl` file to grant this user admin rights, or use `LDAP_BACKUPPC_ADMIN` with the `ldap` authentication method.
+This example uses the `file` method with two *normal* users, `user1` and `user2`, and one *admin* user, `admin`.
+It has these conditions:
+* The host directory `/var/docker-data/backuppc/etc` is mounted on `/etc/backuppc`.
+* The Apache `htpasswd` utility is installed on the host.
 
-For instance, with two *normal* users `user1` and `user2` + one *admin* user `admin`, using the `file` authentication method, you can do the following steps on the host. It is assumed that `/etc/backuppc` is mounted on `/var/docker-data/backuppc/etc` on the host and Apache `htpasswd` utility is installed on it.
+Run these commands on the host:
 
 ```bash
 htpasswd -b -c /var/docker-data/backuppc/etc/htpasswd admin admin_password
@@ -186,47 +234,73 @@ docker run \
     --volume /var/docker-data/backuppc/etc:/etc/backuppc \
     --volume /var/docker-data/backuppc/home:/home/backuppc \
     --volume /var/docker-data/backuppc/data:/data/backuppc \
-    docker.io/adferrand/docker-backuppc  
+    docker.io/adferrand/backuppc
 ```
 
-## UI SSL encryption
+## Web UI SSL encryption
 
-By default, BackupPC Admin Web UI is exposed on the non secured HTTP protocol. Two advised ways to secure this are proposed.
+By default, the web UI uses HTTP, which is not secure.
+This section gives three ways to secure it.
 
 ### Self-signed certificate
 
-Set the environment variable `USE_SSL (default: false)` to `true`, and the embedded lighttpd server will expose the UI by HTTPS protocol, using a self-signed certificate generated during first run of the container instance.
+Set the environment variable `USE_SSL` (default: `false`) to `true`.
+At the first start, the container generates a self-signed certificate.
+The lighttpd server then serves the web UI over HTTPS.
 
 ```bash
 docker run \
     --name backuppc \
     --publish 443:8080 \
-    --env 'USE_SSL=true'
+    --env 'USE_SSL=true' \
+    docker.io/adferrand/backuppc
 ```
 
-Then you can access the UI through the secured URL https://YOUR_SERVER_IP/. Of course, as the SSL certificate is self-signed, your browser will alert you about this unsecured certificate.
+Open `https://YOUR_SERVER_IP/` to get access to the web UI.
+Your browser shows a warning, because a public authority did not sign the certificate.
 
-_NB: You can also use your own SSL certificate: merge together the private key and the certificate into a `server.pem` file (eg. `cat server.key server.crt > server.pem`), and mount `certificate.pem` on the container path `/etc/lighttpd/server.pem` (eg. `--volume /you/path/to/certificate.pem:/etc/lighttpd/server.pem`)._
+### Your own certificate
+
+To use your own SSL certificate:
+1. Merge the private key and the certificate into one `server.pem` file: `cat server.key server.crt > server.pem`.
+2. Mount `server.pem` on `/etc/lighttpd/server.pem` in the container: `--volume /your/path/to/server.pem:/etc/lighttpd/server.pem`.
+3. Set `USE_SSL=true`.
+
+If `/etc/lighttpd/server.pem` exists, the container does not generate a self-signed certificate.
 
 ### Advanced SSL use
 
-Instead of providing a very advanced SSL configuration in this Docker, and reinvent the wheel, it is advised to run your backuppc instance without SSL and without exposing the 8080 port, and launch a second container with a secured SSL reverse-proxy pointing to the BackupPC instance.
+This container does not give an advanced SSL configuration.
+For advanced use, we recommend a reverse proxy:
+1. Run the BackupPC container without SSL.
+2. Do not publish port 8080 of the BackupPC container.
+3. Run a second container with an SSL reverse proxy that points to the BackupPC container.
 
-You will be able to make routing based on DNS, use certificates signed by Let's Encrypt and so on. See [nginx-proxy](https://github.com/jwilder/nginx-proxy) + [letsencrypt-nginx-proxy-companion](https://github.com/JrCs/docker-letsencrypt-nginx-proxy-companion) or [traefik](https://hub.docker.com/_/traefik/) for more information.
+With a reverse proxy, you can route on DNS names and use certificates from Let's Encrypt.
+For more information, see [nginx-proxy](https://github.com/jwilder/nginx-proxy) with [letsencrypt-nginx-proxy-companion](https://github.com/JrCs/docker-letsencrypt-nginx-proxy-companion), or [traefik](https://hub.docker.com/_/traefik/).
 
-## SMTP configuration for notification delivery
+## SMTP configuration for notifications
 
-BackupPC can send notifications by mail to inform users about backups state. This docker include the MSMTP utility, which basically relays all mails to a pre-existing SMTP server.
+BackupPC can send email notifications about the state of backups.
+The container includes the MSMTP utility.
+MSMTP relays all emails to an SMTP server that you supply.
 
-Two configuration approaches are available.
+There are two ways to configure it.
 
-### Relay notifications to a local SMTP
+### Relay notifications to a local SMTP server
 
-If you are using BackupPC to backup your IT architecture, it is likely that you have already a SMTP server configured on your host or local network. Or you can instantiate a dockerised full-featured SMTP server (like [namshi/smtp](https://github.com/namshi/docker-smtp)) on the same network than the backuppc container.
+You can use an SMTP server on your host or on your local network.
+You can also run an SMTP server in a container (for example, [namshi/smtp](https://github.com/namshi/docker-smtp)) on the same network as the BackupPC container.
 
-In both cases, the SMTP server should be accessible to the backuppc container through YOUR_SMTP_FQDN on port 25. Set the environment variable `SMTP_HOST` (default: mail.example.org) to YOUR_SMTP_FQDN before creating the BackupPC container, and all mails emitted by BackupPC will be relayed on this SMTP server. 
+The BackupPC container must reach the SMTP server at YOUR_SMTP_FQDN on port 25.
+Before you create the BackupPC container, set these environment variables:
+* `SMTP_HOST` (default: `mail.example.org`): set it to YOUR_SMTP_FQDN. MSMTP relays all BackupPC emails to this server.
+* `SMTP_MAIL_DOMAIN` (optional, default: empty): set it to your domain.
 
-You should also set the _optional_ environment variable `SMTP_MAIL_DOMAIN (default empty)` to the domain you manage, in order to resolve automatically the right part of the email sender to this domain if it is not specified by BackupPC. Indeed by default, sender mail of BackupPC notifications is only 'backuppc', without right part: these emails are likely to be refused by most SMTP servers.
+We recommend that you set `SMTP_MAIL_DOMAIN`.
+By default, BackupPC sends emails from `backuppc`, with no domain part.
+Most SMTP servers refuse these emails.
+With `SMTP_MAIL_DOMAIN`, MSMTP adds your domain to the sender address when BackupPC does not supply one.
 
 ```bash
 docker run \
@@ -234,38 +308,48 @@ docker run \
     --publish 80:8080 \
     --env SMTP_HOST=smtp.my-domain.org \
     --env SMTP_MAIL_DOMAIN=my-domain.org \
-    docker.io/adferrand/docker-backuppc
+    docker.io/adferrand/backuppc
 ```
 
 ### Advanced SMTP configuration
 
-In more complex scenarios, like sending notifications through a TLS-secured SMTP server with authentication (eg. Google SMTP), you can use any advanced configuration supported by MSMTP. To do so, mount your custom `msmtprc` configuration file on the Docker path `/etc/msmtprc`. This configuration will be used for any email sent by BackupPC.
+Some cases need a more complex configuration.
+An example is an SMTP server that requires TLS and authentication, such as the Google SMTP server.
+For these cases, you can use any configuration that MSMTP supports:
+1. Write your own `msmtprc` configuration file.
+2. Mount it on `/etc/msmtprc` in the container.
 
-See [MSMTP documentation](http://msmtp.sourceforge.net/doc/msmtp.html), in particular its [configuration examples](http://msmtp.sourceforge.net/doc/msmtp.html#Examples), to see how to build the configuration which suits your needs.
+BackupPC then uses this configuration for all emails.
+If `/etc/msmtprc` exists, the container ignores `SMTP_HOST` and `SMTP_MAIL_DOMAIN`.
+
+To write the configuration, see the [MSMTP documentation](http://msmtp.sourceforge.net/doc/msmtp.html), in particular the [configuration examples](http://msmtp.sourceforge.net/doc/msmtp.html#Examples).
 
 ## Upgrading
 
-To update the BackupPC version of this container:
-* pull the new image version of this Docker,
-* recreate the container. 
+To upgrade BackupPC in the container:
+1. Pull the new image.
+2. Create the container again.
 
-At first start, `configure.pl` script of BackupPC will be called. It will detect your existing configuration (under `/etc/backuppc`), your existing backup pool (under `/data/backuppc`), and will proceed any changes needed to match the new BackupPC version requirement.
+At the first start, the container runs the BackupPC script `configure.pl`.
+This script finds your existing configuration in `/etc/backuppc` and your existing pool in `/data/backuppc`.
+It then makes the changes that the new BackupPC version requires.
 
-### Dockerising an existing BackupPC v3.x
+### Move an existing BackupPC v3.x into the container
 
-This sub-section is under Upgrading section because the process is very similar to a container upgrade.
+This procedure is almost the same as an upgrade.
+At the first start, the container runs `configure.pl`.
+Thus, you can move a BackupPC v3.x installation into the container and upgrade it to v4.x in one step.
 
-Because configure.pl script is called on first run of your container instance, you can dockerise and upgrade to v4.X a pre-existing BackupPC v3.x installation.
+This procedure uses this example installation of BackupPC v3.x on the host:
+* The configuration is in `/etc/backuppc`.
+* The pool is in `/var/lib/backuppc`.
+* The home directory of the user that runs BackupPC (usually `backuppc`) is `/home/backuppc`.
+* The log files are in `/var/log/backuppc`.
 
-To do so, let's assume that your BackupPC v3.x installed on your host:
-* has its configuration in `/etc/backuppc`
-* has its backup pool in `/var/lib/backuppc`
-* has the user home running your BackupPC (typically backuppc) in `/home/backuppc`
-* has its log files in `/var/log/backuppc`
-
-Check UUID/GUID of your backuppc user on host. If they are not 1000/1000, you will need to put environment variables to customize theses values in the container instance (see [POSIX rights](#posix-rights)).
-
-Then launch a container instance, mounting your existing BackupPC installation assets in the relevant volumes.
+Do these steps:
+1. Find the UID and GID of the `backuppc` user on the host.
+2. If they are not 1000 and 1000, set `BACKUPPC_UUID` and `BACKUPPC_GUID` (see [POSIX rights](#posix-rights)).
+3. Start a container. Mount the directories of your existing installation on the container volumes:
 
 ```bash
 docker run \
@@ -275,68 +359,73 @@ docker run \
     --volume /home/backuppc:/home/backuppc \
     --volume /var/lib/backuppc:/data/backuppc \
     --volume /var/log/backuppc:/data/backuppc/log \
-    adferrand/backuppc  
+    docker.io/adferrand/backuppc
 ```
 
-The configure.pl script will detect a v3.x version under /etc/backuppc, and will run appropriate upgrade operations (in particular enabling legacy v3.x pool to access it from a BackupPC v4.x).
+The `configure.pl` script finds a v3.x configuration in `/etc/backuppc` and runs the necessary upgrade operations.
+In particular, it enables the legacy v3.x pool, so that BackupPC v4.x can read it.
 
 ## Miscellaneous
 
 ### Hostname
 
-The backuppc host name will default to the container's hostname. You can modify this by setting `--hostname` in your `docker run` command like so:
+By default, BackupPC uses the hostname of the container.
+To change it, add `--hostname` to your `docker run` command:
 
 ```bash
 docker run \
     --name backuppc \
     --hostname backuppc.example.org \
     --publish 80:8080 \
-    docker.io/adferrand/docker-backuppc
+    docker.io/adferrand/backuppc
 ```
 
 ### Metrics
 
-Metrics are available on a dedicated endpoint. For example, if the URL to access the BackupPC Admin Web UI is `http://YOUR_SERVER_IP:8080`, then use:
-* `http://YOUR_SERVER_IP:8080/BackupPC_Admin?action=metrics&format=json` to get the metrics in JSON format
-* `http://YOUR_SERVER_IP:8080/BackupPC_Admin?action=metrics&format=rss` to get the metrics in RSS format
-* `http://YOUR_SERVER_IP:8080/BackupPC_Admin?action=metrics&format=prometheus` to get the metrics in Prometheus format
+BackupPC gives metrics on a dedicated endpoint.
+For example, if the URL of the web UI is `http://YOUR_SERVER_IP:8080`, use these URLs:
+* JSON format: `http://YOUR_SERVER_IP:8080/BackupPC_Admin?action=metrics&format=json`
+* RSS format: `http://YOUR_SERVER_IP:8080/BackupPC_Admin?action=metrics&format=rss`
+* Prometheus format: `http://YOUR_SERVER_IP:8080/BackupPC_Admin?action=metrics&format=prometheus`
 
 ### Timezone
 
-By default the timezone of this docker is set to UTC. To modify it, you can specify a tzdata-compatible timezone in the environment variable `TZ`.
+By default, the container uses the UTC timezone.
+To change it, set the `TZ` environment variable to a tzdata timezone name:
 
 ```bash
-# For Paris time (including daylight)
+# For Paris time (including daylight saving time)
 docker run \
     --name backuppc \
     --publish 80:8080 \
     --env TZ=Europe/Paris \
-    docker.io/adferrand/docker-backuppc
+    docker.io/adferrand/backuppc
 ```
 
-Alternatively, depending on the host OS, you can sync the container timezone to its host by mounting the host file `/etc/localtime` to the container path `/etc/localtime`.
+On some host operating systems, you can use the timezone of the host instead.
+Mount the host file `/etc/localtime` on `/etc/localtime` in the container:
 
 ```bash
 docker run \
     --name backuppc \
     --publish 80:8080 \
-    --mount /etc/localtime:/etc/localtime:ro \
-    docker.io/adferrand/docker-backuppc
+    --volume /etc/localtime:/etc/localtime:ro \
+    docker.io/adferrand/backuppc
 ```
 
 ### Shell access
 
-For debugging and maintenance purpose, you may need to start a shell in your running container. With a Docker of version 1.3.0 or higher, you can do:
+For debugging and maintenance, you can start a shell in the running container:
 
 ```bash
 docker exec -it backuppc /bin/sh
 ```
 
-You will obtain a shell with the standard tools of an Alpine distribution.
+The shell includes the standard tools of Alpine Linux.
 
 ### Legacy version
 
-Legacy version of BackupPC (v3.x) is available on the legacy tag `3`, or with explicit version tag (eg. `3.3.2`).
+The legacy BackupPC 3.x is available with the tag `3`, or with an exact version tag (for example, `3.3.2`).
 
 ```bash
 docker run \
